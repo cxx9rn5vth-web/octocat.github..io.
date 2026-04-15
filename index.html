@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>روح السعودية | استكشف المملكة</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@200;400;600;700;900&family=Aref+Ruqaa:wght@700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        saudi: { green: '#006C35', gold: '#D4AF37', dark: '#002B15', sand: '#FDFCF9', cream: '#FFFDF5' }
+                    },
+                    boxShadow: {
+                        'premium': '0 25px 50px -12px rgba(0, 43, 21, 0.25)',
+                        'gold-glow': '0 0 30px rgba(212, 175, 55, 0.4)',
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.5s ease-out forwards',
+                        'slide-up': 'slideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                    },
+                    keyframes: {
+                        fadeIn: { '0%': { opacity: '0' }, '100%': { opacity: '1' } },
+                        slideUp: { '0%': { opacity: '0', transform: 'translateY(20px)' }, '100%': { opacity: '1', transform: 'translateY(0)' } }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        :root { --font-ar: 'Readex Pro', sans-serif; --font-hero: 'Aref Ruqaa', serif; }
+        body { font-family: var(--font-ar); background-color: #FDFCF9; color: #002B15; scroll-behavior: smooth; overflow-x: hidden; }
+        .hero-font { font-family: var(--font-hero); }
+        
+        .sadu-pattern { 
+            background-color: #006C35; 
+            background-image: linear-gradient(30deg, #005a2c 12%, transparent 12.5%, transparent 87%, #005a2c 87.5%, #005a2c), linear-gradient(150deg, #005a2c 12%, transparent 12.5%, transparent 87%, #005a2c 87.5%, #005a2c), radial-gradient(#D4AF37 1px, transparent 1px);
+            background-size: 80px 140px, 80px 140px, 40px 40px;
+            position: relative; 
+        }
+        .sadu-pattern::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,43,21,0.8) 0%, rgba(0,108,53,0.95) 100%); }
+
+        .city-card, .booking-card {
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); border: 1px solid rgba(212, 175, 55, 0.15);
+        }
+        .city-card:hover, .booking-card:hover { transform: translateY(-15px); border-color: #D4AF37; box-shadow: 0 40px 80px -15px rgba(0, 43, 21, 0.15); }
+
+        #mapModal, #bookingSelectionModal, #bookingListModal { 
+            display: none; position: fixed; inset: 0; z-index: 1000; 
+            background: rgba(0, 20, 10, 0.96); backdrop-filter: blur(20px); padding: 20px; 
+            animation: fadeIn 0.4s ease-out;
+        }
+        #map { height: 100%; width: 100%; border-radius: 2.5rem; border: 4px solid #D4AF37; }
+        .leaflet-container { background: #001a0d !important; }
+
+        .emoji-marker { display: flex; align-items: center; justify-content: center; font-size: 28px; cursor: pointer; transition: transform 0.3s; }
+        .emoji-marker:hover { transform: scale(1.4) rotate(10deg); }
+
+        .glass-nav { background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(20px); }
+        .booking-item { border-bottom: 1px solid rgba(212, 175, 55, 0.1); padding: 1.5rem 0; transition: all 0.3s; }
+        .booking-item:hover { background: rgba(212, 175, 55, 0.05); border-radius: 1rem; }
+    </style>
+</head>
+<body class="antialiased">
+
+    <!-- Main Site -->
+    <div id="mainSite" class="transition-opacity duration-1000">
+        <nav class="glass-nav sticky top-0 z-[100] border-b border-saudi-gold/10 h-24">
+            <div class="max-w-7xl mx-auto px-8 h-full flex justify-between items-center">
+                <div class="flex items-center gap-6">
+                    <div class="bg-saudi-green text-saudi-gold px-5 py-2 rounded-2xl font-black shadow-md transform hover:rotate-3 transition-transform cursor-pointer">KSA</div>
+                    <span id="brandName" class="text-2xl font-black text-saudi-green uppercase tracking-tighter hidden sm:block">زور السعودية</span>
+                </div>
+                <div class="flex items-center gap-5">
+                    <button onclick="openMap()" class="px-6 py-3 rounded-2xl font-black border-2 border-saudi-gold text-saudi-gold hover:bg-saudi-gold hover:text-white transition-all flex items-center gap-3">
+                        <span id="mapBtnText">الخريطة</span> 🗺️
+                    </button>
+                    <button onclick="openBookingSelection()" id="navBookingBtn" class="px-6 py-3 rounded-2xl font-black bg-saudi-gold text-saudi-dark hover:bg-saudi-green hover:text-white transition-all shadow-lg flex items-center gap-3">
+                        <span id="navBookingText">الحجوزات</span> 🎟️
+                    </button>
+                    <button onclick="toggleLanguage()" id="langBtn" class="px-6 py-3 rounded-2xl font-black bg-saudi-green text-white hover:bg-saudi-dark transition-all shadow-md">English</button>
+                </div>
+            </div>
+        </nav>
+
+        <header class="sadu-pattern py-48 px-6 text-center relative overflow-hidden">
+            <div class="relative z-10 max-w-5xl mx-auto animate-slide-up">
+                <div id="heroTag" class="inline-block px-8 py-2 bg-saudi-gold/20 backdrop-blur-md rounded-full text-saudi-gold font-black mb-8 tracking-widest text-sm uppercase border border-saudi-gold/30">Vision 2030</div>
+                <h1 id="heroTitle" class="hero-font text-7xl md:text-[9rem] text-white mb-10 drop-shadow-2xl leading-none">اكتشف أرض العراقة</h1>
+                <p id="heroSub" class="text-2xl md:text-4xl text-saudi-sand font-light opacity-95 mb-14 max-w-4xl mx-auto leading-relaxed">رحلة لا تُنسى في قلب الجزيرة العربية، حيث يلتقي التراث بالأصالة.</p>
+                <div class="flex flex-wrap justify-center gap-6">
+                    <a href="#explore" id="heroCta" class="inline-flex items-center gap-5 bg-saudi-gold text-saudi-dark px-12 py-6 rounded-[2rem] font-black text-2xl hover:bg-white hover:scale-105 transition-all shadow-2xl">استكشف الوجهات ✨</a>
+                    <button onclick="openBookingSelection()" id="heroBookingBtn" class="inline-flex items-center gap-5 bg-white/10 backdrop-blur-md text-white border-2 border-white/20 px-12 py-6 rounded-[2rem] font-black text-2xl hover:bg-white/20 transition-all shadow-2xl">الحجوزات والفعاليات 🎟️</button>
+                </div>
+            </div>
+            <div class="absolute bottom-0 left-0 right-0 h-40 bg-gradient-to-t from-saudi-sand to-transparent"></div>
+        </header>
+
+        <main class="py-32 px-6 bg-saudi-sand relative" id="explore">
+            <div class="max-w-7xl mx-auto">
+                <div class="flex flex-col md:flex-row justify-between items-end mb-24 gap-10">
+                    <div>
+                        <span class="text-saudi-gold font-black uppercase tracking-[0.4em] text-xs block mb-4" id="sectionTag">الوجهات المختارة</span>
+                        <h2 class="text-6xl font-black text-saudi-green tracking-tighter" id="sectionTitle">مدن تنبض بالحياة</h2>
+                    </div>
+                    <div class="flex gap-4 overflow-x-auto pb-6 w-full md:w-auto">
+                        <button onclick="renderCities('all')" id="filterAll" class="px-10 py-4 bg-saudi-green text-white rounded-2xl font-black whitespace-nowrap shadow-xl">الكل</button>
+                        <button onclick="renderCities('heritage')" id="filterHeritage" class="px-10 py-4 bg-white border-2 border-saudi-gold/20 text-saudi-green rounded-2xl font-black whitespace-nowrap hover:bg-saudi-gold/10">تراثية</button>
+                        <button onclick="renderCities('nature')" id="filterNature" class="px-10 py-4 bg-white border-2 border-saudi-gold/20 text-saudi-green rounded-2xl font-black whitespace-nowrap hover:bg-saudi-gold/10">طبيعية</button>
+                        <button onclick="renderCities('urban')" id="filterUrban" class="px-10 py-4 bg-white border-2 border-saudi-gold/20 text-saudi-green rounded-2xl font-black whitespace-nowrap hover:bg-saudi-gold/10">عصرية</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-10" id="citiesGrid"></div>
+            </div>
+        </main>
+
+        <footer class="bg-saudi-dark text-white py-24 border-t-8 border-saudi-gold relative">
+            <div class="max-w-7xl mx-auto px-8 grid grid-cols-1 md:grid-cols-2 gap-20">
+                <div>
+                    <div class="text-4xl font-black text-saudi-gold mb-8 tracking-tighter" id="footerBrand">روح السعودية</div>
+                    <p class="text-gray-400 text-xl leading-relaxed max-w-md" id="footerDesc">بوابتكم لعالم من الجمال والتاريخ في المملكة العربية السعودية.</p>
+                </div>
+                <div class="flex flex-col md:items-end justify-center">
+                    <p class="text-white/40 text-lg font-medium" id="footerRights">©️ ٢٠٢٥ جميع الحقوق محفوظة لوزارة السياحة.</p>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Unified Booking Selection Modal -->
+    <div id="bookingSelectionModal">
+        <div class="h-full flex flex-col max-w-7xl mx-auto relative animate-fade-in">
+            <button onclick="closeBookingSelection()" class="bg-white/10 p-5 rounded-3xl hover:bg-red-500 transition-all text-3xl absolute left-4 top-4 z-[1100] text-white backdrop-blur-md">✕</button>
+            <div class="flex-grow flex flex-col justify-center items-center p-6 text-center">
+                <span class="text-saudi-gold font-black uppercase tracking-[0.5em] text-sm block mb-4" id="bookingModalTag">خدمات السفر</span>
+                <h2 class="text-6xl font-black text-white tracking-tighter mb-16" id="bookingModalTitle">بوابة الحجوزات السياحية</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8 w-full max-w-6xl">
+                    <div class="booking-card p-12 rounded-[4rem] group cursor-pointer" onclick="openBookingList('hotels')">
+                        <div class="text-8xl mb-8 transform group-hover:scale-110 transition-transform">🏨</div>
+                        <h3 class="text-3xl font-black text-saudi-green mb-4" id="bookHotelsTitle">حجز فنادق</h3>
+                        <p class="text-gray-500 text-lg mb-8" id="bookHotelsDesc">اختر إقامتك الفاخرة في أفضل فنادق المملكة.</p>
+                        <button class="w-full py-5 bg-saudi-green text-white rounded-[2rem] font-black text-lg">عرض الخيارات</button>
+                    </div>
+                    <div class="booking-card p-12 rounded-[4rem] group cursor-pointer" onclick="openBookingList('flights')">
+                        <div class="text-8xl mb-8 transform group-hover:scale-110 transition-transform">✈️</div>
+                        <h3 class="text-3xl font-black text-saudi-green mb-4" id="bookFlightsTitle">حجز طيران</h3>
+                        <p class="text-gray-500 text-lg mb-8" id="bookFlightsDesc">احجز رحلتك القادمة عبر أفضل الخطوط الجوية.</p>
+                        <button class="w-full py-5 bg-saudi-green text-white rounded-[2rem] font-black text-lg">بحث عن رحلة</button>
+                    </div>
+                    <div class="booking-card p-12 rounded-[4rem] group cursor-pointer" onclick="openBookingList('events')">
+                        <div class="text-8xl mb-8 transform group-hover:scale-110 transition-transform">🎟️</div>
+                        <h3 class="text-3xl font-black text-saudi-green mb-4" id="bookEventsTitle">حجز فعاليات</h3>
+                        <p class="text-gray-500 text-lg mb-8" id="bookEventsDesc">تصفح واحجز تذاكر فعاليات مواسم السعودية.</p>
+                        <button class="w-full py-5 bg-saudi-green text-white rounded-[2rem] font-black text-lg">استعرض الفعاليات</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- List Modal -->
+    <div id="bookingListModal">
+        <div class="h-full flex flex-col max-w-2xl mx-auto relative justify-center p-4">
+            <div class="bg-white rounded-[4rem] p-12 relative shadow-2xl border-t-[15px] border-saudi-gold animate-slide-up text-center">
+                <h2 id="bookingListHeader" class="text-4xl font-black text-saudi-green mb-10 border-b pb-6"></h2>
+                <div id="bookingItemsContainer" class="space-y-6 max-h-[50vh] overflow-y-auto pr-4 no-scrollbar"></div>
+                <button onclick="closeBookingList()" id="bookingBackBtn" class="mt-12 w-full py-6 text-gray-400 font-black text-xl border-t">رجوع للخلف</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Map Modal -->
+    <div id="mapModal">
+        <div class="h-full flex flex-col max-w-7xl mx-auto relative animate-fade-in">
+            <button onclick="closeMap()" class="bg-white/10 p-5 rounded-3xl hover:bg-red-500 transition-all text-3xl absolute left-6 top-6 z-[1100] text-white backdrop-blur-md">✕</button>
+            <div class="flex-grow mt-24 shadow-gold-glow rounded-[2.5rem] overflow-hidden"><div id="map"></div></div>
+        </div>
+    </div>
+
+    <!-- City Modal -->
+    <div id="cityModal" class="fixed inset-0 z-[1500] hidden items-center justify-center p-6 bg-saudi-dark/95 backdrop-blur-2xl" onclick="closeModal()">
+        <div class="bg-white w-full max-w-4xl rounded-[5rem] p-16 relative text-center shadow-premium border-t-[25px] border-saudi-gold animate-slide-up" onclick="event.stopPropagation()">
+            <div id="modalIcon" class="text-[10rem] mb-10 drop-shadow-xl inline-block transform hover:rotate-12 transition-transform"></div>
+            <h2 id="modalName" class="text-7xl font-black text-saudi-green mb-8 tracking-tighter"></h2>
+            <div class="inline-flex flex-col bg-saudi-sand border border-saudi-gold/20 px-16 py-5 rounded-[2.5rem] mb-12 shadow-sm">
+                <span id="bestTimeLabel" class="text-saudi-gold text-xs font-black uppercase tracking-[0.5em] mb-2">أفضل وقت للزيارة</span>
+                <span id="modalBestTime" class="text-3xl font-black text-saudi-green"></span>
+            </div>
+            <p id="modalDesc" class="text-gray-600 text-2xl leading-relaxed mb-14 font-medium px-4"></p>
+            <div id="landmarkDetailBox" class="hidden mb-12 p-10 bg-saudi-sand border-2 border-saudi-gold/20 rounded-[3rem] text-right">
+                <h4 id="detailTitle" class="font-black text-saudi-green text-3xl mb-4 flex items-center gap-3"><span class="text-saudi-gold">📍</span> <span id="detailTitleText"></span></h4>
+                <p id="detailText" class="text-gray-600 text-xl leading-relaxed"></p>
+            </div>
+            <div id="clickMoreText" class="text-xs font-black text-saudi-gold/60 uppercase mb-6 tracking-[0.5em]">اضغط على المعلم للمزيد من التفاصيل</div>
+            <div id="modalLandmarks" class="flex flex-wrap justify-center gap-5 mb-14"></div>
+            <button onclick="closeModal()" id="closeBtn" class="w-full bg-saudi-green text-white py-7 rounded-[2.5rem] font-black text-2xl hover:bg-saudi-dark transition-all">إغلاق النافذة</button>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        let currentLang = 'ar';
+        let currentFilter = 'all';
+        let map;
+
+        const translations = {
+            ar: {
+                brandName: "زور السعودية", mapBtnText: "الخريطة", navBookingText: "الحجوزات", heroTag: "رؤية 2030", heroTitle: "اكتشف أرض العراقة",
+                heroSub: "رحلة لا تُنسى في قلب الجزيرة العربية، حيث يلتقي التراث بالأصالة.", heroCta: "استكشف الوجهات ✨", heroBookingBtn: "الحجوزات والفعاليات 🎟️",
+                bookingModalTag: "خدمات السفر", bookingModalTitle: "بوابة الحجوزات السياحية", bookHotelsTitle: "حجز فنادق", bookHotelsDesc: "اختر إقامتك الفاخرة في أفضل فنادق المملكة.",
+                bookFlightsTitle: "حجز طيران", bookFlightsDesc: "احجز رحلتك القادمة عبر أفضل الخطوط الجوية.",
+                bookEventsTitle: "حجز فعاليات", bookEventsDesc: "تصفح واحجز تذاكر فعاليات مواسم السعودية.",
+                sectionTag: "الوجهات المختارة", sectionTitle: "مدن تنبض بالحياة", filterAll: "الكل", filterHeritage: "تراثية", filterNature: "طبيعية", filterUrban: "عصرية",
+                mapHeading: "المستكشف الجغرافي الذكي", bestTimeLabel: "أفضل وقت للزيارة", clickMoreText: "اضغط على المعلم للمزيد من التفاصيل", closeBtn: "إغلاق النافذة",
+                footerBrand: "روح السعودية", footerDesc: "بوابتكم لعالم من الجمال والتاريخ في المملكة العربية السعودية.", footerRights: "©️ ٢٠٢٥ جميع الحقوق محفوظة لوزارة السياحة.",
+                bookingBackBtn: "رجوع للخلف", bookingRedirect: "سيتم تحويلك لموقع الحجز...", bookingAction: "زيارة الموقع"
+            },
+            en: {
+                brandName: "Visit Saudi", mapBtnText: "Map", navBookingText: "Bookings", heroTag: "Vision 2030", heroTitle: "Discover the Heritage",
+                heroSub: "An unforgettable journey into the heart of Arabia, where heritage meets modernity.", heroCta: "Explore Destinations ✨", heroBookingBtn: "Bookings & Events 🎟️",
+                bookingModalTag: "TRAVEL SERVICES", bookingModalTitle: "Tourism Booking Gateway", bookHotelsTitle: "Hotel Booking", bookHotelsDesc: "Choose your luxury stay in the Kingdom's best hotels.",
+                bookFlightsTitle: "Flight Booking", bookFlightsDesc: "Book your next flight with top-rated airlines.",
+                bookEventsTitle: "Event Booking", bookEventsDesc: "Browse and book tickets for Saudi Seasons.",
+                sectionTag: "Handpicked Destinations", sectionTitle: "Vibrant Cities", filterAll: "All", filterHeritage: "Heritage", filterNature: "Nature", filterUrban: "Modern",
+                mapHeading: "Smart Geographic Explorer", bestTimeLabel: "Best Time to Visit", clickMoreText: "Click on a landmark for more details", closeBtn: "Close Window",
+                footerBrand: "Saudi Spirit", footerDesc: "Your gateway to a world of beauty and history in the Kingdom of Saudi Arabia.", footerRights: "© 2025 All Rights Reserved. Ministry of Tourism.",
+                bookingBackBtn: "Go Back", bookingRedirect: "Redirecting to booking site...", bookingAction: "Visit Site"
+            }
+        };
+
+        const cities = [
+            { id: 1, lat: 26.62, lng: 37.92, icon: "🏺", cat: "heritage", name: {ar: "العلا", en: "AlUla"}, tag: {ar: "عراقة التراث", en: "Ancient Heritage"}, time: {ar: "أكتوبر - أبريل", en: "Oct - Apr"}, 
+              desc: {ar: "تعد العلا 'متحفاً مفتوحاً' نابضاً بالحياة، تتميز بجبالها الرملية المنحوتة وتاريخها الذي يمتد لآلاف السنين كملتقى للقوافل التجارية.", en: "AlUla is a living 'open museum', characterized by its carved sandstone mountains and millennia of history."}, 
+              marks: { ar: [
+                  {n: "قصر الفريد", d: "أعظم ضريح نبطي منحوت في صخرة واحدة معزولة."},
+                  {n: "الحِجر (مدائن صالح)", d: "تضم أكثر من 111 مقبرة أثرية منحوتة بدقة."},
+                  {n: "جبل الفيل", d: "تكوين صخري طبيعي مذهل يرتفع 52 متراً."},
+                  {n: "قاعة مرايا", d: "أكبر مبنى مغطى بالمرايا في العالم يعكس جمال الصحراء."},
+                  {n: "بلدة العلا القديمة", d: "متاهة من المنازل الطينية التي تحكي قصص الماضي."}
+              ], en: [
+                  {n: "Qasr al-Farid", d: "The greatest Nabataean tomb carved into a single rock."},
+                  {n: "Hegra", d: "Features over 111 monumental tombs precisely carved."},
+                  {n: "Elephant Rock", d: "A 52m high natural rock formation."},
+                  {n: "Maraya Hall", d: "The world's largest mirrored building."},
+                  {n: "AlUla Old Town", d: "A maze of mud-brick houses telling stories of the past."}
+              ]} 
+            },
+            { id: 2, lat: 24.71, lng: 46.67, icon: "🏙️", cat: "urban", name: {ar: "الرياض", en: "Riyadh"}, tag: {ar: "العاصمة", en: "The Capital"}, time: {ar: "نوفمبر - مارس", en: "Nov - Mar"}, 
+              desc: {ar: "عاصمة المملكة والقلب النابض للاقتصاد والثقافة. مزيج مذهل بين الماضي والمستقبل.", en: "The capital and vibrant heart of Saudi Arabia, blending history and futuristic vision."}, 
+              marks: { ar: [
+                  {n: "حي الطريف التاريخي", d: "مهد الدولة السعودية الأولى وموقع مسجل عالمياً."},
+                  {n: "حصن المصمك", d: "قلعة طينية شهدت انطلاقة توحيد المملكة."},
+                  {n: "بوليفارد سيتي", d: "أكبر وجهة ترفيهية متكاملة تضم مناطق عالمية."},
+                  {n: "برج المملكة", d: "يتميز بجسر المشاهدة المعلق الذي يوفر إطلالة بانورامية."},
+                  {n: "بوابة الدرعية", d: "وجهة سياحية تحيي تاريخ العاصمة العريق."}
+              ], en: [
+                  {n: "At-Turaif District", d: "Birthplace of the first Saudi State and a global heritage site."},
+                  {n: "Al Masmak Fortress", d: "Historic clay fortress where the unification of KSA began."},
+                  {n: "Boulevard Riyadh City", d: "Largest entertainment hub inspired by world capitals."},
+                  {n: "Kingdom Centre", d: "Iconic tower with a Sky Bridge offering panoramic city views."},
+                  {n: "Diriyah Gate", d: "A tourism destination reviving the historic roots of Riyadh."}
+              ]} 
+            },
+            { id: 3, lat: 21.48, lng: 39.19, icon: "⚓", cat: "urban", name: {ar: "جدة", en: "Jeddah"}, tag: {ar: "عروس البحر", en: "Red Sea Bride"}, time: {ar: "ديسمبر - مارس", en: "Dec - Mar"}, 
+              desc: {ar: "بوابة الحرمين ومدينة الفن والتاريخ على ساحل البحر الأحمر.", en: "Gateway to the Holy Mosques and a city of art and history on the Red Sea."}, 
+              marks: { ar: [
+                  {n: "منطقة البلد", d: "جدة التاريخية، تشتهر ببيوت المرجان والرواشين."},
+                  {n: "نافورة الملك فهد", d: "أعلى نافورة في العالم تضخ المياه لارتفاع 312 متراً."},
+                  {n: "واجهة جدة البحرية", d: "ممشى حديث يضم مجسمات فنية ومساحات خضراء."},
+                  {n: "مسجد الرحمة العائم", d: "أيقونة معمارية مبنية فوق مياه البحر الأحمر."},
+                  {n: "جدة آرت بروميناد", d: "وجهة ساحلية عصرية تحتفي بالفن والمطاعم الفاخرة."}
+              ], en: [
+                  {n: "Al-Balad", d: "Historic Jeddah, famous for its coral stone houses."},
+                  {n: "King Fahd Fountain", d: "The world's tallest fountain, reaching 312 meters."},
+                  {n: "Jeddah Waterfront", d: "Modern promenade with art sculptures and parks."},
+                  {n: "Floating Mosque", d: "An architectural marvel built over the Red Sea."},
+                  {n: "Jeddah Art Promenade", d: "A coastal destination celebrating modern art and dining."}
+              ]} 
+            },
+            { id: 4, lat: 18.21, lng: 42.50, icon: "☁️", cat: "nature", name: {ar: "أبها", en: "Abha"}, tag: {ar: "سيدة الضباب", en: "City of Fog"}, time: {ar: "يونيو - أغسطس", en: "Jun - Aug"}, 
+              desc: {ar: "تقع في عسير على ارتفاع 2200 متر، تتميز بطقسها البارد صيفاً وغاباتها.", en: "Located in Asir at 2200m, famous for cool summer climate and lush forests."}, 
+              marks: { ar: [
+                  {n: "منتزه السودة", d: "أعلى قمة جبلية في المملكة مغطاة بالسحب والغابات."},
+                  {n: "رجال ألمع", d: "قرية تراثية عالمية تتميز بحصونها الملونة."},
+                  {n: "شارع الفن", d: "ممشى ثقافي يزدان بأشجار الجاكاراندا البنفسجية."},
+                  {n: "منتزه أبو خيال", d: "إطلالات خلابة على المدينة والضباب."},
+                  {n: "قرية الحبلة", d: "منطقة سياحية كانت قديماً قرية معلقة في الجرف."}
+              ], en: [
+                  {n: "Soudah Park", d: "Highest peak in KSA, covered in clouds and forest."},
+                  {n: "Rijal Almaa", d: "World heritage village with colorful stone fortresses."},
+                  {n: "Art Street", d: "Cultural walkway adorned with purple Jacaranda trees."},
+                  {n: "Abu Kheyal Park", d: "Offers breathtaking views of the city and fog."},
+                  {n: "Habala Village", d: "A spectacular site, once a hanging village on a cliff."}
+              ]} 
+            },
+            { id: 5, lat: 20.01, lng: 41.47, icon: "⛰️", cat: "nature", name: {ar: "الباحة", en: "Al-Baha"}, tag: {ar: "حديقة الحجاز", en: "Garden of Hejaz"}, time: {ar: "مايو - سبتمبر", en: "May - Sep"}, 
+              desc: {ar: "حديقة معلقة فوق الجبال، حيث الغابات الكثيفة والمدرجات الزراعية المذهلة.", en: "A hanging garden in the mountains with dense forests and agricultural terraces."}, 
+              marks: { ar: [
+                  {n: "قرية ذي عين", d: "قرية أثرية مبنية على جبل من المرو الأبيض."},
+                  {n: "غابة رغدان", d: "أيقونة الباحة الطبيعية وتتميز بممراتها الضبابية."},
+                  {n: "جبال شدا الأعلى", d: "تكوينات صخرية عملاقة وكهوف سكنها الإنسان."},
+                  {n: "منتزه القيم", d: "إطلالة بانورامية على تهامة ومرتفعات الباحة."},
+                  {n: "غابة خيرة", d: "تضم شلالات طبيعية وسط غابات كثيفة."}
+              ], en: [
+                  {n: "Dhee Ayn Village", d: "An ancient village built on a white marble hill."},
+                  {n: "Raghadan Forest", d: "A natural icon of Baha featuring misty paths."},
+                  {n: "Shada Mountains", d: "Massive rock formations and ancient inhabited caves."},
+                  {n: "Al-Qayyim Park", d: "Offers panoramic views over the Tihama plains."},
+                  {n: "Khairah Forest", d: "Features natural waterfalls surrounded by greenery."}
+              ]} 
+            },
+            { id: 6, lat: 21.38, lng: 39.85, icon: "🕋", cat: "heritage", name: {ar: "مكة", en: "Makkah"}, tag: {ar: "العاصمة المقدسة", en: "Holy Capital"}, time: {ar: "طوال العام", en: "Year-round"}, 
+              desc: {ar: "أطهر بقاع الأرض وقبلة المسلمين، تحتضن المسجد الحرام والكعبة المشرفة.", en: "The holiest city on Earth and the qibla of Muslims, home to the Grand Mosque."}, 
+              marks: { ar: [
+                  {n: "المسجد الحرام", d: "أكبر مسجد في العالم ويقع في قلبه الكعبة المشرفة."},
+                  {n: "جبل النور", d: "المكان الذي نزل فيه أول وحي من القرآن الكريم."},
+                  {n: "أبراج البيت", d: "تضم أطول ساعة في العالم وإطلالات مباشرة على الحرم."},
+                  {n: "معرض عمارة الحرمين", d: "يعرض مقتنيات تاريخية لعمارة المسجد الحرام."},
+                  {n: "مشعر عرفات", d: "أهم مشاعر الحج حيث يجتمع الحجيج سنوياً."}
+              ], en: [
+                  {n: "The Grand Mosque", d: "World's largest mosque surrounding the Holy Kaaba."},
+                  {n: "Jabal al-Nour", d: "Where the first revelation of the Quran descended."},
+                  {n: "Abraj Al-Bait", d: "Features the world's tallest clock tower overlooking the Haram."},
+                  {n: "Haramain Architecture Exhibition", d: "Displays historical artifacts of the Holy Mosques."},
+                  {n: "Mount Arafat", d: "The most sacred site where pilgrims gather annually."}
+              ]} 
+            },
+            { id: 7, lat: 24.46, lng: 39.61, icon: "🕊️", cat: "heritage", name: {ar: "المدينة", en: "Madinah"}, tag: {ar: "مدينة الطمأنينة", en: "City of Peace"}, time: {ar: "أكتوبر - مارس", en: "Oct - Mar"}, 
+              desc: {ar: "طيبة الطيبة، مأوى نبي الرحمة ﷺ. تتميز بجو من السكينة والهدوء.", en: "The Radiant City, sanctuary of the Prophet ﷺ, known for its profound peace."}, 
+              marks: { ar: [
+                  {n: "المسجد النبوي الشريف", d: "مسجد النبي ﷺ الذي يضم الروضة الشريفة."},
+                  {n: "مسجد قباء", d: "أول مسجد بني في الإسلام وله فضل كبير."},
+                  {n: "جبل أحد", d: "جبل تاريخي شهد غزوة أحد ويضم مقبرة الشهداء."},
+                  {n: "متحف دار المدينة", d: "يستعرض تاريخ المدينة ومسار السيرة النبوية."},
+                  {n: "المساجد السبعة", d: "مساجد تاريخية مرتبطة بغزوة الخندق."}
+              ], en: [
+                  {n: "The Prophet's Mosque", d: "Mosque of the Prophet ﷺ, housing the Sacred Rawdah."},
+                  {n: "Quba Mosque", d: "The first mosque ever built in Islam."},
+                  {n: "Mount Uhud", d: "Historic site of the Battle of Uhud and martyrs' cemetery."},
+                  {n: "Dar Al Madinah Museum", d: "Showcases the history of Madinah and the Prophet's life."},
+                  {n: "The Seven Mosques", d: "Historic mosques related to the Battle of the Trench."}
+              ]} 
+            },
+            { id: 8, lat: 25.38, lng: 49.58, icon: "🌴", cat: "nature", name: {ar: "الأحساء", en: "Al-Ahsa"}, tag: {ar: "واحة النخيل", en: "Palm Oasis"}, time: {ar: "نوفمبر - مارس", en: "Nov - Mar"}, 
+              desc: {ar: "أكبر واحة نخيل مستقلة في العالم ومزيج من التاريخ والطبيعة.", en: "World's largest independent palm oasis, a blend of history and nature."}, 
+              marks: { ar: [
+                  {n: "جبل القارة", d: "كهوف طبيعية باردة صيفاً مع تكوينات رسوبية."},
+                  {n: "سوق القيصرية", d: "من أقدم الأسواق التاريخية في الخليج العربي."},
+                  {n: "قصر إبراهيم الأثري", d: "معلم تاريخي يجمع بين الطراز العسكري والمعماري."},
+                  {n: "مسجد جواثا", d: "ثاني مسجد أقيمت فيه صلاة الجمعة في الإسلام."},
+                  {n: "بحيرة الأصفر", d: "بحيرة ضخمة وسط الرمال تعد مقصداً لمحبي الطبيعة."}
+              ], en: [
+                  {n: "Al Qarah Mountain", d: "Cool natural caves with unique sedimentary formations."},
+                  {n: "Al Qaysariyah Souq", d: "One of the oldest historic markets in the Gulf."},
+                  {n: "Ibrahim Palace", d: "A historic landmark blending military and local architecture."},
+                  {n: "Jawatha Mosque", d: "Second mosque in Islam to host Friday prayers."},
+                  {n: "Yellow Lake", d: "A vast lake between sand dunes, perfect for nature lovers."}
+              ]} 
+            },
+            { id: 9, lat: 21.27, lng: 40.41, icon: "🌸", cat: "nature", name: {ar: "الطائف", en: "Taif"}, tag: {ar: "مدينة الورد", en: "City of Roses"}, time: {ar: "مارس - أغسطس", en: "Mar - Aug"}, 
+              desc: {ar: "عروس المصائف السعودية، تشتهر بمزارع الورد الطائفي الفاخر.", en: "The bride of Saudi resorts, famous for luxury Taif rose cultivation."}, 
+              marks: { ar: [
+                  {n: "جبل الهدا", d: "يضم أطول تلفريك وإطلالات مذهلة على طريق الكر."},
+                  {n: "مزارع الورد", d: "مصانع تقطير الورد الطائفي الفاخر عالمياً."},
+                  {n: "سوق عكاظ", d: "إحياء لتاريخ الأدب والشعر العربي في موقع السوق التاريخي."},
+                  {n: "قصر شبرا", d: "قصر تاريخي يمزج بين العمارة الحجازية والرومانية."},
+                  {n: "مرتفعات الشفا", d: "تتميز بطبيعتها الجبلية الخلابة وأجوائها الباردة."}
+              ], en: [
+                  {n: "Al-Hada Mountain", d: "Features the longest cable car with stunning views."},
+                  {n: "Rose Distilleries", d: "Factories producing world-renowned luxury rose oil."},
+                  {n: "Souq Okaz", d: "Reviving ancient Arabic literature and poetry at the historic site."},
+                  {n: "Shubra Palace", d: "A historic palace blending Hejazi and Roman styles."},
+                  {n: "Al Shafa Highlands", d: "Known for spectacular landscapes and cool weather."}
+              ]} 
+            },
+            { id: 10, lat: 16.89, lng: 42.55, icon: "🏝️", cat: "nature", name: {ar: "جازان", en: "Jizan"}, tag: {ar: "لؤلؤة الجنوب", en: "Southern Pearl"}, time: {ar: "ديسمبر - مارس", en: "Dec - Mar"}, 
+              desc: {ar: "بوابة جزر فرسان الساحرة وموطن البن الفاخر والتنوع البيئي.", en: "Gateway to Farasan Islands, home of premium coffee and biodiversity."}, 
+              marks: { ar: [
+                  {n: "جزر فرسان", d: "أرخبيل يتميز بشواطئ فيروزية وحياة بحرية نادرة."},
+                  {n: "وادي لجب", d: "شق صخري عظيم تتدفق فيه المياه وتحيط به الأشجار."},
+                  {n: "جبال فيفا", d: "تلقب بجار القمر، وتتميز بمدرجاتها فوق السحاب."},
+                  {n: "القرية التراثية", d: "تستعرض تنوع عمارة جازان وتراثها القديم."},
+                  {n: "سوق السبت", d: "سوق شعبي قديم يعرض المنتجات اليدوية والبن."}
+              ], en: [
+                  {n: "Farasan Islands", d: "Pristine archipelago with turquoise beaches and marine life."},
+                  {n: "Wadi Lajab", d: "A majestic canyon with clear running water and greenery."},
+                  {n: "Fifa Mountains", d: "Known as 'Neighbor of the Moon' for its high terraces."},
+                  {n: "Heritage Village", d: "Showcases the diverse architectural styles of Jizan."},
+                  {n: "Traditional Souq", d: "Ancient market selling handicrafts and premium coffee."}
+              ]} 
+            }
+        ];
+
+        // تم نقل "المسافر" من الفنادق إلى الطيران هنا
+        const bookingLinks = {
+            hotels: { 
+                ar: { title: "حجز الفنادق", items: [
+                    { name: "بوكينج (Booking.com)", url: "https://www.booking.com/country/sa.ar.html" },
+                    { name: "أجودا (Agoda)", url: "https://www.agoda.com/ar-ae/" }
+                ]},
+                en: { title: "Hotel Booking", items: [
+                    { name: "Booking.com KSA", url: "https://www.booking.com/country/sa.en.html" },
+                    { name: "Agoda", url: "https://www.agoda.com/" }
+                ]}
+            },
+            flights: { 
+                ar: { title: "حجز الطيران", items: [
+                    { name: "الخطوط السعودية", url: "https://www.saudia.com/index_ar.html" },
+                    { name: "المسافر (Almosafer)", url: "https://www.almosafer.com/ar" },
+                    { name: "طيران ناس (Flynas)", url: "https://www.flynas.com/ar" },
+                    { name: "طيران أديل (Flyadeal)", url: "https://www.flyadeal.com/ar" }
+                ]},
+                en: { title: "Flight Booking", items: [
+                    { name: "Saudi Arabian Airlines", url: "https://www.saudia.com/" },
+                    { name: "Almosafer Flights", url: "https://www.almosafer.com/en" },
+                    { name: "Flynas", url: "https://www.flynas.com/en" },
+                    { name: "Flyadeal", url: "https://www.flyadeal.com/en" }
+                ]}
+            },
+            events: { 
+                ar: { title: "حجز الفعاليات", items: [
+                    { name: "ويبوك (Webook)", url: "https://webook.com/ar" },
+                    { name: "بلاتنيوم لست (Platinumlist)", url: "https://riyadh.platinumlist.net/" }
+                ]},
+                en: { title: "Event Booking", items: [
+                    { name: "Webook Official", url: "https://webook.com/en" },
+                    { name: "Platinumlist KSA", url: "https://riyadh.platinumlist.net/" }
+                ]}
+            }
+        };
+
+        function renderCities(filter) {
+            currentFilter = filter;
+            const grid = document.getElementById('citiesGrid');
+            const filtered = filter === 'all' ? cities : cities.filter(c => c.cat === filter);
+            grid.innerHTML = filtered.map(city => `
+                <div class="city-card p-12 text-center rounded-[3.5rem] group cursor-pointer animate-slide-up" onclick="showCity(${city.id})">
+                    <div class="w-24 h-24 mx-auto mb-8 rounded-[2.5rem] flex items-center justify-center text-6xl shadow-sm group-hover:scale-110 group-hover:rotate-6 transition-all bg-saudi-sand border border-saudi-gold/20">${city.icon}</div>
+                    <span class="text-saudi-gold font-black text-[11px] mb-2 block uppercase tracking-[0.4em]">${city.tag[currentLang]}</span>
+                    <h3 class="text-2xl font-black text-saudi-green group-hover:text-saudi-gold transition-colors">${city.name[currentLang]}</h3>
+                </div>`).join('');
+        }
+
+        function openBookingSelection() { document.getElementById('bookingSelectionModal').style.display = 'block'; }
+        function closeBookingSelection() { document.getElementById('bookingSelectionModal').style.display = 'none'; }
+        
+        function openBookingList(category) {
+            const data = bookingLinks[category][currentLang];
+            const content = document.getElementById('bookingItemsContainer');
+            document.getElementById('bookingListHeader').innerText = data.title;
+            content.innerHTML = data.items.map(item => `
+                <div class="booking-item flex justify-between items-center group">
+                    <div class="${currentLang === 'en' ? 'text-left' : 'text-right'}">
+                        <h4 class="font-black text-2xl text-saudi-green">${item.name}</h4>
+                        <p class="text-gray-400 text-sm italic font-medium">${translations[currentLang].bookingRedirect}</p>
+                    </div>
+                    <a href="${item.url}" target="_blank" class="px-8 py-4 bg-saudi-gold text-saudi-dark rounded-2xl font-black text-sm hover:bg-saudi-green hover:text-white transition-all shadow-lg">
+                        ${translations[currentLang].bookingAction}
+                    </a>
+                </div>
+            `).join('');
+            document.getElementById('bookingListModal').style.display = 'block';
+        }
+        function closeBookingList() { document.getElementById('bookingListModal').style.display = 'none'; }
+
+        function showCity(id) {
+            const city = cities.find(c => c.id === id);
+            document.getElementById('modalIcon').innerText = city.icon;
+            document.getElementById('modalName').innerText = city.name[currentLang];
+            document.getElementById('modalBestTime').innerText = city.time[currentLang];
+            document.getElementById('modalDesc').innerText = city.desc[currentLang];
+            document.getElementById('modalDesc').style.textAlign = 'center';
+            document.getElementById('landmarkDetailBox').classList.add('hidden');
+            document.getElementById('modalLandmarks').innerHTML = city.marks[currentLang].map((m) => 
+                `<div onclick="showLandmarkDetail('${m.n.replace(/'/g, "\\'")}', '${m.d.replace(/'/g, "\\'")}')" class="bg-saudi-sand px-10 py-4 rounded-[1.5rem] font-black border-2 border-saudi-gold/20 hover:border-saudi-gold hover:bg-saudi-green hover:text-white cursor-pointer transition-all shadow-sm"># ${m.n}</div>`
+            ).join('');
+            document.getElementById('cityModal').style.display = 'flex';
+        }
+
+        function showLandmarkDetail(name, desc) {
+            document.getElementById('detailTitleText').innerText = name;
+            document.getElementById('detailText').innerText = desc;
+            document.getElementById('landmarkDetailBox').classList.remove('hidden');
+            document.getElementById('landmarkDetailBox').style.textAlign = currentLang === 'ar' ? 'right' : 'left';
+        }
+
+        function closeModal() { document.getElementById('cityModal').style.display = 'none'; }
+        
+        function openMap() {
+            document.getElementById('mapModal').style.display = 'block';
+            setTimeout(() => {
+                if (!map) {
+                    map = L.map('map').setView([24.0, 44.0], 5);
+                    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png').addTo(map);
+                    cities.forEach(city => {
+                        const marker = L.marker([city.lat, city.lng], { 
+                            icon: L.divIcon({ className: 'emoji-marker', html: `<div class="bg-white/10 backdrop-blur-md p-3 rounded-full border border-saudi-gold/50 shadow-gold-glow">${city.icon}</div>`, iconSize: [50, 50] }) 
+                        }).addTo(map);
+                        marker.on('click', () => { closeMap(); showCity(city.id); });
+                    });
+                }
+                map.invalidateSize();
+            }, 100);
+        }
+
+        function closeMap() { document.getElementById('mapModal').style.display = 'none'; }
+
+        function toggleLanguage() {
+            currentLang = currentLang === 'ar' ? 'en' : 'ar';
+            const t = translations[currentLang];
+            document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+            document.documentElement.lang = currentLang;
+            Object.keys(t).forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.innerText = t[id];
+            });
+            const langBtn = document.getElementById('langBtn');
+            if (langBtn) langBtn.innerText = currentLang === 'ar' ? 'English' : 'العربية';
+            renderCities(currentFilter);
+        }
+
+        window.onload = function() { renderCities('all'); }
+    </script>
+</body>
+</html>
